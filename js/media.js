@@ -1,434 +1,328 @@
-// ============================================================
-// Video Maker Studio – biblioteca de mídias
-// Importação, miniaturas, metadados, ondas sonoras e object URLs
-// ============================================================
-import { uid, fmtBytes, fmtDurationShort, clamp, toast, escapeHtml, $ } from './utils.js';
-import { state, addMediaMeta, removeMedia, emit, mediaById } from './state.js';
-import * as db from './db.js';
-import { audioEngine } from './audio.js';
+import { uid, mediaKind, formatBytes, canvasToBlob, clamp } from './utils.js';
 
-const urlCache = new Map();   // mediaId -> object URL
-const blobCache = new Map();  // mediaId -> Blob (LRU leve)
-const loadingIds = new Set();
-
-export const KIND_LABEL = { video: 'Vídeo', image: 'Imagem', audio: 'Áudio' };
-export const KIND_ICON = { video: 'fa-film', image: 'fa-image', audio: 'fa-music' };
-
-// ---------- Compatibilidade por extensão / MIME ----------
-const EXT_KIND = {
-  mp4: 'video', webm: 'video', mov: 'video', m4v: 'video', ogv: 'video', mkv: 'video', avi: 'video',
-  jpg: 'image', jpeg: 'image', png: 'image', gif: 'image', webp: 'image', bmp: 'image', avif: 'image', svg: 'image',
-  mp3: 'audio', wav: 'audio', aac: 'audio', ogg: 'audio', m4a: 'audio', flac: 'audio', opus: 'audio',
-};
-
-export function guessKind(file) {
-  const ext = (file.name.split('.').pop() || '').toLowerCase();
-  if (EXT_KIND[ext]) return EXT_KIND[ext];
-  if (file.type.startsWith('video/')) return 'video';
-  if (file.type.startsWith('image/')) return 'image';
-  if (file.type.startsWith('audio/')) return 'audio';
-  return null;
+function once(target, event, timeout = 20000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { cleanup(); reject(new Error('Tempo esgotado ao ler o arquivo.')); }, timeout);
+    const onSuccess = () => { cleanup(); resolve(); };
+    const onError = () => { cleanup(); reject(new Error('O navegador não conseguiu decodificar este arquivo.')); };
+    const cleanup = () => { clearTimeout(timer); target.removeEventListener(event, onSuccess); target.removeEventListener('error', onError); };
+    target.addEventListener(event, onSuccess, { once: true });
+    target.addEventListener('error', onError, { once: true });
+  });
 }
 
-function kindFromMeta(meta) {
-  if (meta.kind) return meta.kind;
-  if (meta.mime?.startsWith('video')) return 'video';
-  if (meta.mime?.startsWith('image')) return 'image';
-  if (meta.mime?.startsWith('audio')) return 'audio';
-  return null;
+function makeWaveform(buffer, points = 180) {
+  if (!buffer?.length) return [];
+  const channel = buffer.getChannelData(0);
+  const block = Math.max(1, Math.floor(channel.length / points));
+  const peaks = [];
+  for (let i = 0; i < points; i++) {
+    const start = i * block;
+    let peak = 0;
+    const step = Math.max(1, Math.floor(block / 120));
+    for (let j = 0; j < block && start + j < channel.length; j += step) peak = Math.max(peak, Math.abs(channel[start + j]));
+    peaks.push(Math.round(peak * 1000) / 1000);
+  }
+  return peaks;
 }
 
-// ---------- Armazenamento em memória / IndexedDB ----------
-export async function getBlob(mediaId) {
-  if (blobCache.has(mediaId)) return blobCache.get(mediaId);
-  const blob = await db.getMediaBlob(mediaId);
-  if (blob) {
-    blobCache.set(mediaId, blob);
-    if (blobCache.size > 24) {
-      const first = blobCache.keys().next().value;
-      if (first !== mediaId) blobCache.delete(first);
+async function thumbnailFromSource(source, width, height, kind = 'image', waveform = []) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 200;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#10141c';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (source && width && height) {
+    const scale = Math.max(canvas.width / width, canvas.height / height);
+    const w = width * scale;
+    const h = height * scale;
+    ctx.drawImage(source, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+  } else {
+    const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    gradient.addColorStop(0, '#172235');
+    gradient.addColorStop(1, '#251c32');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = kind === 'audio' ? '#e5a958' : '#6b9ff4';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const data = waveform.length ? waveform : Array.from({ length: 90 }, (_, i) => .15 + Math.abs(Math.sin(i * .43)) * .55);
+    data.forEach((peak, i) => {
+      const x = i / Math.max(1, data.length - 1) * canvas.width;
+      const half = Math.max(1, peak * 62);
+      ctx.moveTo(x, canvas.height / 2 - half);
+      ctx.lineTo(x, canvas.height / 2 + half);
+    });
+    ctx.stroke();
+  }
+  return canvasToBlob(canvas, 'image/jpeg', .78);
+}
+
+export class MediaManager {
+  constructor(storage) {
+    this.storage = storage;
+    this.resources = new Map();
+    this.audioContext = null;
+  }
+
+  setAudioContext(context) {
+    this.audioContext = context;
+  }
+
+  async importFiles(files, { onProgress } = {}) {
+    const results = [];
+    const list = [...files];
+    for (let index = 0; index < list.length; index++) {
+      const file = list[index];
+      onProgress?.(index, list.length, file.name);
+      try {
+        const media = await this.importFile(file);
+        results.push({ status: 'fulfilled', value: media });
+      } catch (error) {
+        results.push({ status: 'rejected', reason: new Error(`${file.name}: ${error.message}`) });
+      }
+      onProgress?.(index + 1, list.length, file.name);
+    }
+    return results;
+  }
+
+  async importFile(file, existing = null) {
+    if (!(file instanceof Blob)) throw new Error('Arquivo inválido.');
+    const kind = existing?.kind || mediaKind(file);
+    if (!kind) throw new Error('Formato não reconhecido. Use vídeo, imagem ou áudio compatível.');
+    if (file.size > 2 * 1024 ** 3) throw new Error('O arquivo excede 2 GB, limite seguro para processamento local neste navegador.');
+    const url = URL.createObjectURL(file);
+    try {
+      let metadata;
+      let thumbnailBlob;
+      if (kind === 'video') {
+        const video = document.createElement('video');
+        video.preload = 'auto';
+        video.muted = true;
+        video.playsInline = true;
+        video.src = url;
+        const loaded = once(video, 'loadedmetadata', 25000);
+        video.load();
+        await loaded;
+        if (!Number.isFinite(video.duration) || video.duration <= 0) throw new Error('Duração inválida ou formato de vídeo não suportado.');
+        const duration = video.duration;
+        try {
+          video.currentTime = Math.min(.15, duration / 4);
+          await once(video, 'seeked', 10000);
+        } catch { /* Metadata remains usable even when thumbnail seeking fails. */ }
+        thumbnailBlob = await thumbnailFromSource(video.readyState >= 2 ? video : null, video.videoWidth, video.videoHeight, 'video');
+        metadata = { duration, width: video.videoWidth, height: video.videoHeight };
+        video.removeAttribute('src');
+        video.load();
+      } else if (kind === 'image') {
+        const image = new Image();
+        image.src = url;
+        const loaded = once(image, 'load', 20000);
+        await loaded;
+        if (image.decode) await image.decode();
+        thumbnailBlob = await thumbnailFromSource(image, image.naturalWidth, image.naturalHeight);
+        metadata = { duration: 5, width: image.naturalWidth, height: image.naturalHeight };
+      } else {
+        if (!this.audioContext) throw new Error('O mecanismo de áudio ainda não está disponível.');
+        const arrayBuffer = await file.arrayBuffer();
+        let audioBuffer;
+        try { audioBuffer = await this.audioContext.decodeAudioData(arrayBuffer.slice(0)); }
+        catch { throw new Error('Codec de áudio não suportado pelo navegador.'); }
+        const waveform = makeWaveform(audioBuffer);
+        thumbnailBlob = await thumbnailFromSource(null, 0, 0, 'audio', waveform);
+        metadata = { duration: audioBuffer.duration, width: 0, height: 0, waveform };
+      }
+      const media = {
+        ...(existing || {}),
+        id: existing?.id || uid('media'),
+        name: existing?.name || file.name || `Mídia ${Date.now()}`,
+        type: file.type || existing?.type || 'application/octet-stream',
+        kind,
+        size: file.size,
+        createdAt: existing?.createdAt || new Date().toISOString(),
+        ...metadata,
+        missing: false
+      };
+      await this.storage.saveMedia(media, file, thumbnailBlob);
+      this.resources.set(media.id, { metadata: media, blob: file, url, thumbnailUrl: URL.createObjectURL(thumbnailBlob), audioBuffer: null, element: null });
+      return media;
+    } catch (error) {
+      URL.revokeObjectURL(url);
+      throw error;
     }
   }
-  return blob;
-}
 
-export async function getUrl(mediaId) {
-  if (urlCache.has(mediaId)) return urlCache.get(mediaId);
-  const blob = await getBlob(mediaId);
-  if (!blob) return null;
-  const url = URL.createObjectURL(blob);
-  urlCache.set(mediaId, url);
-  return url;
-}
-
-export async function putMedia(meta, blob) {
-  if (blob) {
-    await db.putMediaBlob(meta.id, blob);
-    blobCache.set(meta.id, blob);
-    const url = URL.createObjectURL(blob);
-    urlCache.set(meta.id, url);
-  }
-  addMediaMeta(meta);
-  return meta;
-}
-
-/** Remove da biblioteca e (se não usado por nenhum clipe) do banco */
-export async function deleteMedia(mediaId) {
-  const used = state.project.clips.some((c) => c.mediaId === mediaId);
-  const meta = mediaById(mediaId);
-  if (used) {
-    // Remove os clipes que usam a mídia para manter consistência
-    state.project.clips = state.project.clips.filter((c) => {
-      if (c.mediaId === mediaId) state.selection.delete(c.id);
-      return c.mediaId !== mediaId;
-    });
-  }
-  removeMedia(mediaId);
-  if (urlCache.has(mediaId)) { URL.revokeObjectURL(urlCache.get(mediaId)); urlCache.delete(mediaId); }
-  blobCache.delete(mediaId);
-  try { await db.deleteMediaBlob(mediaId); } catch { /* ignore */ }
-  if (meta) toast(`"${meta.name}" foi removida da biblioteca.`, 'info', 2200);
-}
-
-export async function hydrateProjectMedia(project) {
-  // Carrega blobs em cache a partir do IndexedDB para o projeto aberto
-  for (const m of project.media || []) {
-    if (m.kind === 'audio' || m.kind === 'video' || m.kind === 'image') {
-      const blob = await getBlob(m.id).catch(() => null);
-      if (blob && m.kind === 'audio') {
-        // pré-carrega buffers de áudio para ondas e reprodução
-        audioEngine.loadBuffer(m.id, blob).then(() => emit('waveform', m.id)).catch(() => {});
+  async attachProject(project) {
+    const ids = (project.media || []).map(item => item.id);
+    const records = await this.storage.getMediaMany(ids);
+    const next = new Map();
+    for (const media of project.media || []) {
+      const old = this.resources.get(media.id);
+      const record = records.get(media.id);
+      if (record?.blob) {
+        const sameBlob = old?.blob === record.blob;
+        next.set(media.id, {
+          metadata: media,
+          blob: record.blob,
+          url: sameBlob ? old.url : URL.createObjectURL(record.blob),
+          thumbnailUrl: record.thumbnailBlob ? (old?.thumbnailUrl || URL.createObjectURL(record.thumbnailBlob)) : old?.thumbnailUrl || null,
+          audioBuffer: sameBlob ? old.audioBuffer : null,
+          element: sameBlob ? old.element : null
+        });
+        media.missing = false;
+      } else {
+        next.set(media.id, old || { metadata: media, blob: null, url: null, thumbnailUrl: null, missing: true });
+        media.missing = true;
       }
     }
-  }
-  emit('media');
-}
-
-// ---------- Extração de metadados ----------
-function loadVideoMeta(url) {
-  return new Promise((resolve, reject) => {
-    const v = document.createElement('video');
-    v.preload = 'metadata';
-    v.muted = true;
-    v.playsInline = true;
-    const timer = setTimeout(() => { cleanup(); reject(new Error('Tempo esgotado ao ler vídeo.')); }, 20000);
-    const cleanup = () => { clearTimeout(timer); v.removeAttribute('src'); v.load?.(); };
-    v.onloadedmetadata = () => {
-      const meta = { duration: isFinite(v.duration) ? v.duration : 5, width: v.videoWidth, height: v.videoHeight };
-      // tenta capturar miniatura
-      let done = false;
-      const finish = (thumb) => {
-        if (done) return; done = true;
-        cleanup(); resolve({ ...meta, thumb });
-      };
-      v.onseeked = () => {
-        try {
-          const c = document.createElement('canvas');
-          const w = 160; const h = Math.max(2, Math.round(w * (v.videoHeight / v.videoWidth || 0.5625)));
-          c.width = w; c.height = h;
-          c.getContext('2d').drawImage(v, 0, 0, w, h);
-          finish(c.toDataURL('image/jpeg', 0.7));
-        } catch { finish(null); }
-      };
-      v.onerror = () => finish(null);
-      try { v.currentTime = Math.min(0.2, (meta.duration || 1) / 2); } catch { finish(null); }
-      setTimeout(() => finish(null), 4000);
-    };
-    v.onerror = () => { cleanup(); reject(new Error('Formato de vídeo não suportado pelo navegador.')); };
-    v.src = url;
-  });
-}
-
-function loadImageMeta(url) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const w = img.naturalWidth || 1600, h = img.naturalHeight || 900;
-      let thumb = null;
-      try {
-        const c = document.createElement('canvas');
-        const tw = 160; const th = Math.max(2, Math.round(tw * (h / w)));
-        c.width = tw; c.height = th;
-        const ctx = c.getContext('2d');
-        ctx.drawImage(img, 0, 0, tw, th);
-        thumb = c.toDataURL('image/jpeg', 0.72);
-      } catch { thumb = null; }
-      resolve({ width: w, height: h, duration: 0, thumb });
-    };
-    img.onerror = () => reject(new Error('Imagem inválida ou formato não suportado.'));
-    img.src = url;
-  });
-}
-
-async function loadAudioMeta(mediaId, blob) {
-  const ctx = await audioEngine.ensure();
-  if (!ctx) throw new Error('Web Audio API não disponível.');
-  const buffer = await audioEngine.loadBuffer(mediaId, blob);
-  if (!buffer) throw new Error('Não foi possível decodificar o áudio.');
-  return { duration: buffer.duration, sampleRate: buffer.sampleRate, channels: buffer.numberOfChannels };
-}
-
-// ---------- Importação ----------
-/**
- * Importa um File do computador; retorna meta ou lança erro.
- */
-export async function importFile(file, { silent = false } = {}) {
-  const kind = guessKind(file);
-  if (!kind) {
-    const err = new Error(`Formato não suportado: ${file.name}`);
-    if (!silent) toast(err.message, 'warn');
-    return { error: err };
-  }
-  if (file.size > 2 * 1024 ** 3) {
-    const err = new Error(`Arquivo muito grande (${fmtBytes(file.size)}): ${file.name}`);
-    if (!silent) toast(err.message, 'warn');
-    return { error: err };
-  }
-  const id = uid('med');
-  let url = null;
-  try {
-    if (kind === 'video') {
-      url = URL.createObjectURL(file);
-      const meta = await loadVideoMeta(url);
-      if (!meta.width || !meta.height) throw new Error('Vídeo sem dimensões válidas.');
-      const record = {
-        id, name: file.name, kind: 'video', mime: file.type || 'video/mp4', size: file.size,
-        duration: clamp(meta.duration || 5, 0.1, 6 * 3600), width: meta.width, height: meta.height,
-        thumb: meta.thumb, createdAt: Date.now(), source: 'import',
-      };
-      URL.revokeObjectURL(url);
-      return await putMedia(record, file);
+    for (const [id, resource] of this.resources) {
+      if (!next.has(id)) {
+        resource.element?.pause?.();
+        if (resource.url) URL.revokeObjectURL(resource.url);
+        if (resource.thumbnailUrl) URL.revokeObjectURL(resource.thumbnailUrl);
+      } else if (next.get(id).url !== resource.url && resource.url) URL.revokeObjectURL(resource.url);
     }
+    this.resources = next;
+    return next;
+  }
+
+  get(id) { return this.resources.get(id); }
+  metadata(id) { return this.resources.get(id)?.metadata; }
+  url(id) { return this.resources.get(id)?.url; }
+  thumbnail(id) { return this.resources.get(id)?.thumbnailUrl || this.resources.get(id)?.url; }
+
+  async ensureElement(id) {
+    const resource = this.resources.get(id);
+    if (!resource?.blob) throw new Error(`O arquivo “${resource?.metadata?.name || id}” não está disponível. Religue-o na biblioteca.`);
+    if (resource.element) return resource.element;
+    const kind = resource.metadata.kind;
     if (kind === 'image') {
-      url = URL.createObjectURL(file);
-      const meta = await loadImageMeta(url);
-      const record = {
-        id, name: file.name, kind: 'image', mime: file.type || 'image/png', size: file.size,
-        duration: 5, width: meta.width, height: meta.height, thumb: meta.thumb,
-        createdAt: Date.now(), source: 'import',
-      };
-      URL.revokeObjectURL(url);
-      return await putMedia(record, file);
+      const image = new Image();
+      image.src = resource.url;
+      const loaded = once(image, 'load');
+      await loaded;
+      if (image.decode) await image.decode();
+      resource.element = image;
+    } else if (kind === 'video') {
+      const video = document.createElement('video');
+      video.src = resource.url;
+      video.preload = 'auto';
+      video.playsInline = true;
+      video.crossOrigin = 'anonymous';
+      video.muted = false;
+      video.volume = 1;
+      const loaded = once(video, 'loadeddata');
+      video.load();
+      await loaded;
+      resource.element = video;
     }
-    // áudio
-    const record = {
-      id, name: file.name, kind: 'audio', mime: file.type || 'audio/mpeg', size: file.size,
-      duration: 0, width: 0, height: 0, thumb: null, createdAt: Date.now(), source: 'import',
+    return resource.element;
+  }
+
+  async ensureAudio(id) {
+    const resource = this.resources.get(id);
+    if (!resource?.blob) throw new Error(`O arquivo “${resource?.metadata?.name || id}” não está disponível.`);
+    if (resource.audioBuffer) return resource.audioBuffer;
+    if (!this.audioContext) throw new Error('AudioContext não inicializado.');
+    const buffer = await resource.blob.arrayBuffer();
+    resource.audioBuffer = await this.audioContext.decodeAudioData(buffer);
+    if (!resource.metadata.waveform?.length) resource.metadata.waveform = makeWaveform(resource.audioBuffer);
+    return resource.audioBuffer;
+  }
+
+  async remove(id) {
+    const resource = this.resources.get(id);
+    resource?.element?.pause?.();
+    if (resource?.url) URL.revokeObjectURL(resource.url);
+    if (resource?.thumbnailUrl) URL.revokeObjectURL(resource.thumbnailUrl);
+    this.resources.delete(id);
+    // Keep the Blob until project deletion so undo and other project copies remain safe.
+  }
+
+  describe(media) {
+    if (!media) return '';
+    if (media.kind === 'image') return `${media.width || '?'} × ${media.height || '?'} · ${formatBytes(media.size)}`;
+    if (media.kind === 'video') return `${media.width || '?'} × ${media.height || '?'} · ${formatBytes(media.size)}`;
+    return `${Math.round(media.duration || 0)} s · ${formatBytes(media.size)}`;
+  }
+
+  async synthesizeSound(type) {
+    if (!this.audioContext) throw new Error('Áudio indisponível.');
+    const presets = {
+      dawn: { name: 'Amanhecer — música original', duration: 12, tempo: 92, notes: [48, 55, 60, 64, 55, 60, 67, 64], mood: 'music' },
+      pulse: { name: 'Pulso — música original', duration: 10, tempo: 120, notes: [45, 45, 52, 45, 57, 52, 45, 43], mood: 'music' },
+      corporate: { name: 'Horizonte — música original', duration: 12, tempo: 104, notes: [60, 64, 67, 72, 67, 64, 62, 67], mood: 'music' },
+      click: { name: 'Clique suave — efeito', duration: .35, mood: 'sfx' },
+      whoosh: { name: 'Whoosh — efeito', duration: 1.2, mood: 'sfx' },
+      chime: { name: 'Notificação — efeito', duration: 1.5, mood: 'sfx' },
+      impact: { name: 'Impacto — efeito', duration: 1.4, mood: 'sfx' }
     };
-    // adiciona primeiro para obter cache de buffer
-    await db.putMediaBlob(id, file);
-    blobCache.set(id, file);
-    try {
-      const meta = await loadAudioMeta(id, file);
-      record.duration = clamp(meta.duration, 0.05, 3 * 3600);
-      record.sampleRate = meta.sampleRate;
-    } catch (err) {
-      // Não foi possível decodificar (ex.: codec não suportado) – remove
-      blobCache.delete(id);
-      await db.deleteMediaBlob(id).catch(() => {});
-      throw new Error(`Áudio não suportado pelo navegador: ${file.name}`);
+    const preset = presets[type] || presets.dawn;
+    const sampleRate = 22050;
+    const length = Math.ceil(preset.duration * sampleRate);
+    const buffer = this.audioContext.createBuffer(2, length, sampleRate);
+    const left = buffer.getChannelData(0);
+    const right = buffer.getChannelData(1);
+    let noiseState = 1234567;
+    const random = () => { noiseState = (noiseState * 16807) % 2147483647; return noiseState / 2147483647 * 2 - 1; };
+    const beat = 60 / (preset.tempo || 100);
+    for (let i = 0; i < length; i++) {
+      const t = i / sampleRate;
+      let sample = 0;
+      if (preset.mood === 'music') {
+        const noteIndex = Math.floor(t / beat) % preset.notes.length;
+        const noteTime = t % beat;
+        const frequency = 440 * 2 ** ((preset.notes[noteIndex] - 69) / 12);
+        const envelope = Math.min(1, noteTime * 18) * Math.exp(-noteTime * 2.7);
+        sample += (Math.sin(2 * Math.PI * frequency * t) + .25 * Math.sin(2 * Math.PI * frequency * 2 * t)) * envelope * .24;
+        const bass = 440 * 2 ** ((preset.notes[noteIndex] - 24 - 69) / 12);
+        sample += Math.sin(2 * Math.PI * bass * t) * .12 * Math.min(1, noteTime * 10) * Math.exp(-noteTime * 1.5);
+        if (type === 'pulse') {
+          const kickTime = t % (beat / 2);
+          sample += Math.sin(2 * Math.PI * (70 - kickTime * 45) * kickTime) * Math.exp(-kickTime * 28) * .35;
+        }
+        sample *= Math.min(1, t * 2) * Math.min(1, (preset.duration - t) * 1.5);
+      } else if (type === 'click') {
+        sample = random() * Math.exp(-t * 45) * .55 + Math.sin(2 * Math.PI * 900 * t) * Math.exp(-t * 35) * .25;
+      } else if (type === 'whoosh') {
+        const env = Math.sin(Math.PI * t / preset.duration) ** 2;
+        sample = random() * env * .35 + Math.sin(2 * Math.PI * (180 + t * 500) * t) * env * .08;
+      } else if (type === 'chime') {
+        [880, 1320, 1760].forEach((frequency, index) => { sample += Math.sin(2 * Math.PI * frequency * t) * Math.exp(-t * (3 + index)) * .16; });
+      } else {
+        sample = (Math.sin(2 * Math.PI * (75 - t * 25) * t) * .5 + random() * .25) * Math.exp(-t * 4) * Math.min(1, t * 100);
+      }
+      left[i] = clamp(sample, -1, 1);
+      right[i] = clamp(sample * .96 + (preset.mood === 'music' ? Math.sin(t * 2) * .005 : 0), -1, 1);
     }
-    const peaks = audioEngine.getPeaks(id, 300);
-    if (peaks) record.peaks = Array.from(peaks, (v) => Math.round(v * 1000) / 1000);
-    url = URL.createObjectURL(file);
-    urlCache.set(id, url);
-    addMediaMeta(record);
-    emit('waveform', id);
-    return record;
-  } catch (err) {
-    if (url) URL.revokeObjectURL(url);
-    console.warn('[importar]', file.name, err);
-    if (!silent) toast(`Não foi possível importar "${file.name}": ${err.message}`, 'error', 4200);
-    return { error: err };
+    const wav = audioBufferToWav(buffer);
+    const file = new File([wav], `${preset.name}.wav`, { type: 'audio/wav' });
+    return this.importFile(file);
   }
 }
 
-/** Importa vários arquivos com retorno de progresso */
-export async function importFiles(files, onProgress = null) {
-  const list = Array.from(files || []);
-  if (!list.length) return { ok: 0, fail: 0 };
-  let ok = 0, fail = 0;
-  for (let i = 0; i < list.length; i++) {
-    onProgress?.(i, list.length, list[i].name);
-    const res = await importFile(list[i]);
-    if (res && res.error) fail++; else if (res) ok++;
-    await new Promise((r) => setTimeout(r, 0));
-  }
-  onProgress?.(list.length, list.length, '');
-  if (ok && fail) toast(`${ok} arquivo(s) importado(s), ${fail} com erro.`, 'warn');
-  else if (ok) toast(`${ok} arquivo(s) importado(s) com sucesso.`, 'ok', 2200);
-  else if (fail) toast(`Nenhum arquivo pôde ser importado (${fail} com erro).`, 'error');
-  return { ok, fail };
-}
-
-// ---------- Criação de mídias geradas ----------
-export async function createGeneratedImage({ name, dataUrl, width = 1600, height = 900, duration = 5 }) {
-  const blob = await (await fetch(dataUrl)).blob();
-  const id = uid('gen');
-  // miniatura
-  let thumb = null;
-  try {
-    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = dataUrl; });
-    const c = document.createElement('canvas');
-    const tw = 160, th = Math.max(2, Math.round(tw * (height / width)));
-    c.width = tw; c.height = th;
-    c.getContext('2d').drawImage(img, 0, 0, tw, th);
-    thumb = c.toDataURL('image/jpeg', 0.72);
-  } catch { thumb = null; }
-  const record = {
-    id, name, kind: 'image', mime: 'image/svg+xml', size: blob.size, duration,
-    width, height, thumb, createdAt: Date.now(), source: 'generated',
-  };
-  // Evita duplicar mídias geradas com o mesmo nome no projeto
-  const existing = state.project.media.find((m) => m.source === 'generated' && m.name === name && m.mime === 'image/svg+xml');
-  if (existing) return existing;
-  return putMedia(record, blob);
-}
-
-export async function createGeneratedAudio({ name, key, duration, blob, description = '' }) {
-  const existing = state.project.media.find((m) => m.source === 'generated' && m.sampleKey === key);
-  if (existing) return existing;
-  const id = uid('gen');
-  const record = {
-    id, name, kind: 'audio', mime: 'audio/wav', size: blob.size, duration,
-    width: 0, height: 0, thumb: null, createdAt: Date.now(), source: 'generated', sampleKey: key, description,
-  };
-  await db.putMediaBlob(id, blob);
-  blobCache.set(id, blob);
-  const buffer = await audioEngine.loadBuffer(id, blob);
-  const peaks = audioEngine.getPeaks(id, 300);
-  if (peaks) record.peaks = Array.from(peaks, (v) => Math.round(v * 1000) / 1000);
-  urlCache.set(id, URL.createObjectURL(blob));
-  addMediaMeta(record);
-  emit('waveform', id);
-  return record;
-}
-
-export function clearCaches() {
-  for (const u of urlCache.values()) URL.revokeObjectURL(u);
-  urlCache.clear();
-  blobCache.clear();
-}
-
-// ---------- Renderização da biblioteca ----------
-let filter = 'all';
-
-export function setLibraryFilter(f) {
-  filter = f;
-  renderLibrary();
-}
-
-export function initLibraryUI() {
-  const list = $('#mediaList');
-  const search = null;
-  $('#mediaFilters')?.addEventListener('click', (e) => {
-    const btn = e.target.closest('.chip');
-    if (!btn) return;
-    filter = btn.dataset.filter;
-    $('#mediaFilters .chip').forEach((c) => c.classList.toggle('active', c === btn));
-    renderLibrary();
-  });
-  list?.addEventListener('click', async (e) => {
-    const item = e.target.closest('.media-item');
-    if (!item) return;
-    const id = item.dataset.id;
-    if (e.target.closest('[data-act="add"]')) { addMediaToTimeline(id); return; }
-    if (e.target.closest('[data-act="remove"]')) {
-      const meta = mediaById(id);
-      if (!meta) return;
-      await deleteMedia(id);
-      return;
+export function audioBufferToWav(buffer) {
+  const channels = buffer.numberOfChannels;
+  const sampleRate = buffer.sampleRate;
+  const frames = buffer.length;
+  const bytes = 44 + frames * channels * 2;
+  const array = new ArrayBuffer(bytes);
+  const view = new DataView(array);
+  const write = (offset, text) => { for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i)); };
+  write(0, 'RIFF'); view.setUint32(4, bytes - 8, true); write(8, 'WAVE'); write(12, 'fmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * channels * 2, true);
+  view.setUint16(32, channels * 2, true); view.setUint16(34, 16, true); write(36, 'data');
+  view.setUint32(40, frames * channels * 2, true);
+  let offset = 44;
+  const data = Array.from({ length: channels }, (_, channel) => buffer.getChannelData(channel));
+  for (let i = 0; i < frames; i++) {
+    for (let channel = 0; channel < channels; channel++) {
+      const sample = clamp(data[channel][i], -1, 1);
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
     }
-    if (e.target.closest('[data-act="preview"]')) { previewMedia(id); return; }
-  });
-  list?.addEventListener('dblclick', (e) => {
-    const item = e.target.closest('.media-item');
-    if (item) addMediaToTimeline(item.dataset.id);
-  });
-  list?.addEventListener('dragstart', (e) => {
-    const item = e.target.closest('.media-item');
-    if (!item) return;
-    e.dataTransfer.setData('application/x-vms-media', item.dataset.id);
-    e.dataTransfer.effectAllowed = 'copy';
-  });
-  renderLibrary();
-}
-
-export function renderLibrary() {
-  const list = $('#mediaList');
-  if (!list || !state.project) return;
-  const media = state.project.media.slice().reverse();
-  const filtered = media.filter((m) => filter === 'all' || m.kind === filter);
-  list.innerHTML = filtered.map((m) => {
-    const size = m.kind === 'image' ? `${m.width}×${m.height}` : m.kind === 'video' ? `${m.width}×${m.height} • ${fmtDurationShort(m.duration)}` : fmtDurationShort(m.duration);
-    const thumb = m.thumb
-      ? `<img src="${m.thumb}" alt="" loading="lazy">`
-      : `<i class="fa-solid ${KIND_ICON[m.kind] || 'fa-file'}"></i>`;
-    const badge = m.kind !== 'image' && m.duration ? `<span class="dur">${fmtDurationShort(m.duration)}</span>` : '';
-    return `
-      <div class="media-item" data-id="${m.id}" draggable="true" title="Arraste para a linha do tempo ou dê um duplo clique para adicionar">
-        <div class="media-thumb">${thumb}${badge}</div>
-        <div class="media-meta">
-          <div class="media-name" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</div>
-          <div class="media-sub"><span class="media-kind"><i class="fa-solid ${KIND_ICON[m.kind] || 'fa-file'}"></i>${KIND_LABEL[m.kind] || 'Arquivo'}</span> • ${escapeHtml(size)}</div>
-        </div>
-        <div class="media-actions">
-          <button class="icon-btn" data-act="add" title="Adicionar à linha do tempo" aria-label="Adicionar à linha do tempo"><i class="fa-solid fa-plus"></i></button>
-          <button class="icon-btn" data-act="preview" title="Visualizar/ouvir" aria-label="Visualizar"><i class="fa-solid fa-eye"></i></button>
-          <button class="icon-btn" data-act="remove" title="Remover da biblioteca" aria-label="Remover"><i class="fa-solid fa-trash-can"></i></button>
-        </div>
-      </div>`;
-  }).join('');
-  const empty = $('#mediaEmpty');
-  if (empty) {
-    empty.hidden = filtered.length > 0;
-    empty.textContent = state.project.media.length ? 'Nenhuma mídia nesta categoria.' : 'Nenhuma mídia importada ainda. Arraste arquivos ou use a biblioteca de áudio e elementos.';
   }
-}
-
-/** Cria um clipe a partir de uma mídia e adiciona à timeline */
-export async function addMediaToTimeline(mediaId, opts = {}) {
-  const meta = mediaById(mediaId);
-  if (!meta) return null;
-  const { makeClip, addClip, findFreeStart } = await import('./state.js');
-  let track = opts.track;
-  if (!track) track = meta.kind === 'video' ? 'video' : meta.kind === 'image' ? 'image' : (opts.audioTrack || 'music');
-  // valida tipo de faixa
-  if (track === 'video' && meta.kind !== 'video') track = meta.kind === 'image' ? 'image' : 'music';
-  if (track === 'image' && meta.kind !== 'image') track = meta.kind === 'video' ? 'video' : 'image';
-  if (['music', 'voice', 'sfx'].includes(track) && meta.kind === 'image') track = 'music';
-  const duration = meta.kind === 'image' ? (opts.duration || 5) : Math.max(0.1, meta.duration / 1);
-  const desired = opts.start != null ? opts.start : state.time;
-  const start = findFreeStart(track, desired, duration);
-  const clip = makeClip(track, {
-    name: meta.name,
-    mediaId: meta.id,
-    mediaKind: meta.kind,
-    start,
-    duration,
-    inPoint: 0,
-    thumb: meta.thumb || null,
-    srcW: meta.width, srcH: meta.height,
-    mediaDuration: meta.duration || 0,
-  });
-  if (opts.gen) clip.gen = { ...opts.gen };
-  addClip(clip);
-  return clip;
-}
-
-export function previewMedia(mediaId) {
-  const meta = mediaById(mediaId);
-  if (!meta) return;
-  (async () => {
-    const url = await getUrl(mediaId);
-    if (!url) { toast('Arquivo não encontrado no armazenamento local.', 'error'); return; }
-    import('./utils.js').then(({ openModal }) => {
-      const body = meta.kind === 'image'
-        ? `<img src="${url}" alt="${escapeHtml(meta.name)}" style="width:100%;border-radius:10px;display:block">`
-        : meta.kind === 'video'
-          ? `<video src="${url}" controls autoplay playsinline style="width:100%;border-radius:10px;background:#000;display:block"></video>`
-          : `<audio src="${url}" controls autoplay style="width:100%;display:block"></audio>`;
-      openModal({ title: meta.name, icon: KIND_ICON[meta.kind], body: `<div>${body}</div><p class="mini-note">${KIND_LABEL[meta.kind]} • ${meta.kind === 'image' ? `${meta.width}×${meta.height}` : fmtDurationShort(meta.duration)} • ${fmtBytes(meta.size)}</p>` });
-    });
-  })();
+  return array;
 }
