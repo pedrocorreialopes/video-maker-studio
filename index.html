@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Video Maker Studio – editor de vídeos completo no navegador: linha do tempo, efeitos, transições, textos, áudio e exportação real.">
+  <title>Video Maker Studio – Editor de Vídeos</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand" title="Video Maker Studio">
+        <span class="brand-logo"><i class="fa-solid fa-clapperboard"></i></span>
+        <span class="brand-name">Video Maker <b>Studio</b></span>
+      </div>
+      <div class="project-title">
+        <input id="projectName" type="text" maxlength="80" spellcheck="false" aria-label="Nome do projeto" title="Nome do projeto">
+      </div>
+      <div class="top-actions">
+        <div class="menu-wrap">
+          <button id="btnMenu" class="btn ghost" title="Menu de projetos" aria-haspopup="true" aria-expanded="false">
+            <i class="fa-solid fa-bars"></i><span class="hide-sm">Projetos</span>
+          </button>
+          <div class="dropdown" id="menuDropdown" hidden>
+            <button data-menu="new"><i class="fa-solid fa-file-circle-plus"></i>Novo projeto</button>
+            <button data-menu="open"><i class="fa-solid fa-folder-open"></i>Abrir projeto…</button>
+            <button data-menu="save"><i class="fa-solid fa-floppy-disk"></i>Salvar projeto</button>
+            <hr>
+            <button data-menu="duplicate"><i class="fa-solid fa-copy"></i>Duplicar projeto</button>
+            <button data-menu="rename"><i class="fa-solid fa-pen"></i>Renomear projeto</button>
+            <button data-menu="delete" class="danger"><i class="fa-solid fa-trash"></i>Excluir projeto</button>
+            <hr>
+            <button data-menu="tutorial"><i class="fa-solid fa-graduation-cap"></i>Tutorial interativo</button>
+            <button data-menu="about"><i class="fa-solid fa-circle-info"></i>Sobre o aplicativo</button>
+          </div>
+        </div>
+        <button id="btnNew" class="btn" title="Criar novo projeto"><i class="fa-solid fa-file-circle-plus"></i><span class="hide-sm">Novo Projeto</span></button>
+        <button id="btnOpen" class="btn" title="Abrir projeto existente"><i class="fa-solid fa-folder-open"></i><span class="hide-sm">Abrir Projeto</span></button>
+        <button id="btnSave" class="btn" title="Salvar projeto (Ctrl+S)"><i class="fa-solid fa-floppy-disk"></i><span class="hide-sm">Salvar Projeto</span></button>
+        <span class="divider hide-md"></span>
+        <button id="btnUndo" class="btn icon-only" title="Desfazer (Ctrl+Z)" aria-label="Desfazer"><i class="fa-solid fa-rotate-left"></i></button>
+        <button id="btnRedo" class="btn icon-only" title="Refazer (Ctrl+Y)" aria-label="Refazer"><i class="fa-solid fa-rotate-right"></i></button>
+        <span class="spacer"></span>
+        <button id="btnExport" class="btn primary" title="Exportar vídeo final"><i class="fa-solid fa-file-export"></i><span>Exportar Vídeo</span></button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <nav class="rail" id="rail" aria-label="Ferramentas de edição">
+        <button data-tab="media" class="active" title="Biblioteca de mídias"><i class="fa-solid fa-photo-film"></i><span>Mídia</span></button>
+        <button data-tab="text" title="Textos e títulos"><i class="fa-solid fa-font"></i><span>Texto</span></button>
+        <button data-tab="transitions" title="Transições entre cenas"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Transições</span></button>
+        <button data-tab="effects" title="Efeitos visuais"><i class="fa-solid fa-star"></i><span>Efeitos</span></button>
+        <button data-tab="audio" title="Músicas, narração e efeitos sonoros"><i class="fa-solid fa-music"></i><span>Áudio</span></button>
+        <button data-tab="elements" title="Adesivos, emojis, molduras e fundos"><i class="fa-solid fa-shapes"></i><span>Elementos</span></button>
+        <button data-tab="templates" title="Modelos prontos de vídeo"><i class="fa-solid fa-table-cells-large"></i><span>Modelos</span></button>
+      </nav>
+
+      <aside class="panel tool-panel" id="toolPanel" aria-label="Painel de ferramentas">
+        <div class="panel-head">
+          <h2 id="panelTitle">Mídia</h2>
+          <button class="icon-btn panel-close" id="panelClose" title="Fechar painel" aria-label="Fechar painel"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="panel-body">
+          <section class="tab active" data-tab="media">
+            <div class="dropzone" id="dropzone">
+              <i class="fa-solid fa-cloud-arrow-up"></i>
+              <p><b>Arraste arquivos aqui</b> ou clique para importar</p>
+              <p class="hint">Vídeos (MP4, WebM, MOV…), imagens (JPG, PNG, GIF, WebP) e áudios (MP3, WAV, AAC, OGG).</p>
+              <button class="btn primary" id="btnImport"><i class="fa-solid fa-file-arrow-up"></i> Importar arquivos</button>
+            </div>
+            <div class="chips" id="mediaFilters">
+              <button class="chip active" data-filter="all">Todas</button>
+              <button class="chip" data-filter="video">Vídeos</button>
+              <button class="chip" data-filter="image">Imagens</button>
+              <button class="chip" data-filter="audio">Áudios</button>
+            </div>
+            <div class="lib-actions">
+              <button class="btn small" id="btnSlideshow" title="Criar automaticamente um vídeo de apresentação com as fotos do projeto"><i class="fa-solid fa-images"></i> Apresentação de fotos</button>
+            </div>
+            <div class="media-list" id="mediaList"></div>
+            <p class="hint center" id="mediaEmpty">Nenhuma mídia importada ainda.</p>
+          </section>
+          <section class="tab" data-tab="text" id="tabText"></section>
+          <section class="tab" data-tab="transitions" id="tabTransitions"></section>
+          <section class="tab" data-tab="effects" id="tabEffects"></section>
+          <section class="tab" data-tab="audio" id="tabAudio"></section>
+          <section class="tab" data-tab="elements" id="tabElements"></section>
+          <section class="tab" data-tab="templates" id="tabTemplates"></section>
+        </div>
+      </aside>
+
+      <main class="stage">
+        <div class="preview-area">
+          <div class="stage-badge"><i class="fa-solid fa-tv"></i> Pré-visualização</div>
+          <div class="canvas-wrap" id="canvasWrap">
+            <canvas id="preview" width="1280" height="720" aria-label="Pré-visualização do vídeo"></canvas>
+          </div>
+        </div>
+        <div class="transport" id="transport">
+          <button id="btnStart" class="icon-btn" title="Voltar ao início (Home)" aria-label="Voltar ao início"><i class="fa-solid fa-backward-step"></i></button>
+          <button id="btnPrev" class="icon-btn" title="Retroceder (←)" aria-label="Retroceder"><i class="fa-solid fa-backward"></i></button>
+          <button id="btnPlay" class="icon-btn play" title="Reproduzir / Pausar (Espaço)" aria-label="Reproduzir"><i class="fa-solid fa-play"></i></button>
+          <button id="btnNext" class="icon-btn" title="Avançar (→)" aria-label="Avançar"><i class="fa-solid fa-forward"></i></button>
+          <div class="time-display" title="Tempo atual / duração total"><span id="timeCur">00:00.0</span> <em>/</em> <span id="timeDur">00:00.0</span></div>
+          <div class="progress" id="progressBar" title="Clique para navegar no tempo"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="vol-wrap" title="Volume da pré-visualização">
+            <i class="fa-solid fa-volume-high"></i>
+            <input type="range" id="masterVol" min="0" max="1" step="0.05" value="1" aria-label="Volume">
+          </div>
+          <button id="btnFull" class="icon-btn" title="Tela cheia" aria-label="Tela cheia"><i class="fa-solid fa-expand"></i></button>
+        </div>
+      </main>
+
+      <aside class="panel inspector" id="inspector" aria-label="Propriedades">
+        <div class="panel-head">
+          <h2>Propriedades</h2>
+          <button class="icon-btn panel-close" id="inspectorClose" title="Fechar propriedades" aria-label="Fechar propriedades"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="panel-body" id="inspectorBody"></div>
+      </aside>
+    </div>
+
+    <section class="timeline-panel" id="timelinePanel" aria-label="Linha do tempo">
+      <div class="tl-toolbar">
+        <button class="btn small" id="tlSplit" title="Dividir clipes selecionados na posição do playhead (tecla S)"><i class="fa-solid fa-scissors"></i><span>Dividir</span></button>
+        <button class="btn small" id="tlDup" title="Duplicar clipes selecionados (Ctrl+D)"><i class="fa-solid fa-clone"></i><span>Duplicar</span></button>
+        <button class="btn small danger" id="tlDel" title="Excluir clipes selecionados (Delete)"><i class="fa-solid fa-trash"></i><span>Excluir</span></button>
+        <button class="btn small" id="tlCopy" title="Copiar seleção (Ctrl+C)"><i class="fa-regular fa-copy"></i><span>Copiar</span></button>
+        <span class="tl-info">Duração: <b id="tlDuration">00:00.0</b></span>
+        <span class="spacer"></span>
+        <button class="icon-btn" id="tlZoomOut" title="Reduzir zoom da linha do tempo" aria-label="Reduzir zoom"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+        <input type="range" id="tlZoom" min="12" max="320" step="2" value="70" title="Zoom da linha do tempo" aria-label="Zoom da linha do tempo">
+        <button class="icon-btn" id="tlZoomIn" title="Aumentar zoom da linha do tempo" aria-label="Aumentar zoom"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+        <button class="icon-btn" id="tlFit" title="Ajustar linha do tempo à janela" aria-label="Ajustar zoom"><i class="fa-solid fa-arrows-left-right"></i></button>
+      </div>
+      <div class="tl-scroll" id="tlScroll">
+        <div class="tl-inner" id="tlInner">
+          <div class="tl-row tl-ruler-row">
+            <div class="tl-head tl-corner"><i class="fa-solid fa-timeline"></i> Linha do tempo</div>
+            <div class="tl-ruler" id="tlRuler" title="Clique ou arraste para navegar no tempo"></div>
+          </div>
+          <div id="tlTracks"></div>
+          <div class="tl-playhead" id="tlPlayhead"><div class="tl-playhead-handle"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <nav class="mobile-dock" id="mobileDock" aria-label="Navegação rápida">
+      <button data-dock="media"><i class="fa-solid fa-photo-film"></i><span>Mídia</span></button>
+      <button data-dock="inspector"><i class="fa-solid fa-sliders"></i><span>Efeitos</span></button>
+      <button data-dock="play" id="dockPlay"><i class="fa-solid fa-play"></i><span>Reproduzir</span></button>
+      <button data-dock="export"><i class="fa-solid fa-file-export"></i><span>Exportar</span></button>
+    </nav>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+  <div id="mediaHost" class="media-host" aria-hidden="true"></div>
+  <input type="file" id="fileInput" multiple hidden
+         accept="video/*,image/*,audio/*,.mp4,.webm,.mov,.m4v,.ogv,.mkv,.jpg,.jpeg,.png,.gif,.webp,.bmp,.mp3,.wav,.aac,.ogg,.m4a,.flac">
+
+  <noscript><p class="noscript">Ative o JavaScript para usar o Video Maker Studio.</p></noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
