@@ -2,168 +2,332 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Video Maker Studio – editor de vídeos completo no navegador: linha do tempo, efeitos, transições, textos, áudio e exportação real.">
-  <title>Video Maker Studio – Editor de Vídeos</title>
-  <link rel="preconnect" href="https://cdn.jsdelivr.net">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d12">
+  <meta name="description" content="Video Maker Studio — editor de vídeos profissional no navegador, com timeline, efeitos, áudio e exportação real.">
+  <title>Video Maker Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <div id="app">
+  <div id="app" class="app-shell">
     <header class="topbar">
-      <div class="brand" title="Video Maker Studio">
-        <span class="brand-logo"><i class="fa-solid fa-clapperboard"></i></span>
-        <span class="brand-name">Video Maker <b>Studio</b></span>
+      <div class="brand" aria-label="Video Maker Studio">
+        <span class="brand-mark"><i class="fa-solid fa-play"></i></span>
+        <span class="brand-name">Video Maker <strong>Studio</strong></span>
       </div>
-      <div class="project-title">
-        <input id="projectName" type="text" maxlength="80" spellcheck="false" aria-label="Nome do projeto" title="Nome do projeto">
+      <nav class="file-actions" aria-label="Ações do projeto">
+        <button id="new-project-btn" class="icon-button" data-tooltip="Novo projeto"><i class="fa-regular fa-file"></i><span>Novo</span></button>
+        <button id="open-project-btn" class="icon-button" data-tooltip="Abrir projeto"><i class="fa-regular fa-folder-open"></i><span>Abrir</span></button>
+        <button id="save-project-btn" class="icon-button" data-tooltip="Salvar projeto (Ctrl+S)"><i class="fa-regular fa-floppy-disk"></i><span>Salvar</span></button>
+      </nav>
+      <span class="topbar-divider"></span>
+      <div class="history-actions">
+        <button id="undo-btn" class="square-button" data-tooltip="Desfazer (Ctrl+Z)" disabled><i class="fa-solid fa-rotate-left"></i></button>
+        <button id="redo-btn" class="square-button" data-tooltip="Refazer (Ctrl+Y)" disabled><i class="fa-solid fa-rotate-right"></i></button>
       </div>
-      <div class="top-actions">
-        <div class="menu-wrap">
-          <button id="btnMenu" class="btn ghost" title="Menu de projetos" aria-haspopup="true" aria-expanded="false">
-            <i class="fa-solid fa-bars"></i><span class="hide-sm">Projetos</span>
-          </button>
-          <div class="dropdown" id="menuDropdown" hidden>
-            <button data-menu="new"><i class="fa-solid fa-file-circle-plus"></i>Novo projeto</button>
-            <button data-menu="open"><i class="fa-solid fa-folder-open"></i>Abrir projeto…</button>
-            <button data-menu="save"><i class="fa-solid fa-floppy-disk"></i>Salvar projeto</button>
-            <hr>
-            <button data-menu="duplicate"><i class="fa-solid fa-copy"></i>Duplicar projeto</button>
-            <button data-menu="rename"><i class="fa-solid fa-pen"></i>Renomear projeto</button>
-            <button data-menu="delete" class="danger"><i class="fa-solid fa-trash"></i>Excluir projeto</button>
-            <hr>
-            <button data-menu="tutorial"><i class="fa-solid fa-graduation-cap"></i>Tutorial interativo</button>
-            <button data-menu="about"><i class="fa-solid fa-circle-info"></i>Sobre o aplicativo</button>
-          </div>
-        </div>
-        <button id="btnNew" class="btn" title="Criar novo projeto"><i class="fa-solid fa-file-circle-plus"></i><span class="hide-sm">Novo Projeto</span></button>
-        <button id="btnOpen" class="btn" title="Abrir projeto existente"><i class="fa-solid fa-folder-open"></i><span class="hide-sm">Abrir Projeto</span></button>
-        <button id="btnSave" class="btn" title="Salvar projeto (Ctrl+S)"><i class="fa-solid fa-floppy-disk"></i><span class="hide-sm">Salvar Projeto</span></button>
-        <span class="divider hide-md"></span>
-        <button id="btnUndo" class="btn icon-only" title="Desfazer (Ctrl+Z)" aria-label="Desfazer"><i class="fa-solid fa-rotate-left"></i></button>
-        <button id="btnRedo" class="btn icon-only" title="Refazer (Ctrl+Y)" aria-label="Refazer"><i class="fa-solid fa-rotate-right"></i></button>
-        <span class="spacer"></span>
-        <button id="btnExport" class="btn primary" title="Exportar vídeo final"><i class="fa-solid fa-file-export"></i><span>Exportar Vídeo</span></button>
+      <div class="project-identity">
+        <input id="project-name" type="text" value="Projeto sem título" maxlength="80" aria-label="Nome do projeto">
+        <span id="save-status" class="save-status"><i class="fa-solid fa-cloud-arrow-up"></i> Salvo localmente</span>
+      </div>
+      <div class="topbar-end">
+        <button id="tutorial-btn" class="square-button" data-tooltip="Tutorial interativo"><i class="fa-regular fa-circle-question"></i></button>
+        <button id="fullscreen-app-btn" class="square-button" data-tooltip="Tela cheia do aplicativo"><i class="fa-solid fa-expand"></i></button>
+        <button id="export-btn" class="primary-button export-button"><i class="fa-solid fa-arrow-up-from-bracket"></i><span>Exportar vídeo</span></button>
       </div>
     </header>
 
-    <div class="workspace">
-      <nav class="rail" id="rail" aria-label="Ferramentas de edição">
-        <button data-tab="media" class="active" title="Biblioteca de mídias"><i class="fa-solid fa-photo-film"></i><span>Mídia</span></button>
-        <button data-tab="text" title="Textos e títulos"><i class="fa-solid fa-font"></i><span>Texto</span></button>
-        <button data-tab="transitions" title="Transições entre cenas"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Transições</span></button>
-        <button data-tab="effects" title="Efeitos visuais"><i class="fa-solid fa-star"></i><span>Efeitos</span></button>
-        <button data-tab="audio" title="Músicas, narração e efeitos sonoros"><i class="fa-solid fa-music"></i><span>Áudio</span></button>
-        <button data-tab="elements" title="Adesivos, emojis, molduras e fundos"><i class="fa-solid fa-shapes"></i><span>Elementos</span></button>
-        <button data-tab="templates" title="Modelos prontos de vídeo"><i class="fa-solid fa-table-cells-large"></i><span>Modelos</span></button>
+    <main class="workspace">
+      <nav class="tool-rail" aria-label="Ferramentas principais">
+        <button class="rail-button active" data-panel="media" data-tooltip="Biblioteca de mídia"><i class="fa-solid fa-photo-film"></i><span>Mídia</span></button>
+        <button class="rail-button" data-panel="text" data-tooltip="Textos e títulos"><i class="fa-solid fa-font"></i><span>Texto</span></button>
+        <button class="rail-button" data-panel="transitions" data-tooltip="Transições"><i class="fa-solid fa-right-left"></i><span>Transições</span></button>
+        <button class="rail-button" data-panel="effects" data-tooltip="Efeitos visuais"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Efeitos</span></button>
+        <button class="rail-button" data-panel="audio" data-tooltip="Áudio e narração"><i class="fa-solid fa-music"></i><span>Áudio</span></button>
+        <button class="rail-button" data-panel="templates" data-tooltip="Modelos de vídeo"><i class="fa-solid fa-layer-group"></i><span>Modelos</span></button>
+        <button class="rail-button" data-panel="elements" data-tooltip="Elementos gráficos"><i class="fa-solid fa-shapes"></i><span>Elementos</span></button>
+        <div class="rail-spacer"></div>
+        <button id="mobile-inspector-btn" class="rail-button" data-tooltip="Propriedades"><i class="fa-solid fa-sliders"></i><span>Ajustes</span></button>
       </nav>
 
-      <aside class="panel tool-panel" id="toolPanel" aria-label="Painel de ferramentas">
-        <div class="panel-head">
-          <h2 id="panelTitle">Mídia</h2>
-          <button class="icon-btn panel-close" id="panelClose" title="Fechar painel" aria-label="Fechar painel"><i class="fa-solid fa-xmark"></i></button>
-        </div>
-        <div class="panel-body">
-          <section class="tab active" data-tab="media">
-            <div class="dropzone" id="dropzone">
-              <i class="fa-solid fa-cloud-arrow-up"></i>
-              <p><b>Arraste arquivos aqui</b> ou clique para importar</p>
-              <p class="hint">Vídeos (MP4, WebM, MOV…), imagens (JPG, PNG, GIF, WebP) e áudios (MP3, WAV, AAC, OGG).</p>
-              <button class="btn primary" id="btnImport"><i class="fa-solid fa-file-arrow-up"></i> Importar arquivos</button>
-            </div>
-            <div class="chips" id="mediaFilters">
-              <button class="chip active" data-filter="all">Todas</button>
-              <button class="chip" data-filter="video">Vídeos</button>
-              <button class="chip" data-filter="image">Imagens</button>
-              <button class="chip" data-filter="audio">Áudios</button>
-            </div>
-            <div class="lib-actions">
-              <button class="btn small" id="btnSlideshow" title="Criar automaticamente um vídeo de apresentação com as fotos do projeto"><i class="fa-solid fa-images"></i> Apresentação de fotos</button>
-            </div>
-            <div class="media-list" id="mediaList"></div>
-            <p class="hint center" id="mediaEmpty">Nenhuma mídia importada ainda.</p>
-          </section>
-          <section class="tab" data-tab="text" id="tabText"></section>
-          <section class="tab" data-tab="transitions" id="tabTransitions"></section>
-          <section class="tab" data-tab="effects" id="tabEffects"></section>
-          <section class="tab" data-tab="audio" id="tabAudio"></section>
-          <section class="tab" data-tab="elements" id="tabElements"></section>
-          <section class="tab" data-tab="templates" id="tabTemplates"></section>
-        </div>
+      <aside id="library-panel" class="library-panel" aria-label="Painel de ferramentas">
+        <section class="tool-panel active" data-tool-panel="media">
+          <div class="panel-heading">
+            <div><span class="eyebrow">ARQUIVOS DO PROJETO</span><h2>Biblioteca de mídia</h2></div>
+            <button id="close-library-btn" class="square-button mobile-only" aria-label="Fechar painel"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <button id="import-btn" class="import-button"><i class="fa-solid fa-plus"></i> Importar arquivos</button>
+          <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Arraste arquivos ou clique para importar">
+            <i class="fa-solid fa-cloud-arrow-up"></i>
+            <span>Arraste e solte aqui</span>
+            <small>Vídeos, imagens e áudios do computador</small>
+          </div>
+          <div class="filter-row" role="tablist" aria-label="Filtrar mídia">
+            <button class="filter-chip active" data-media-filter="all">Tudo <span id="media-count">0</span></button>
+            <button class="filter-chip" data-media-filter="video" aria-label="Vídeos"><i class="fa-solid fa-film"></i></button>
+            <button class="filter-chip" data-media-filter="image" aria-label="Imagens"><i class="fa-regular fa-image"></i></button>
+            <button class="filter-chip" data-media-filter="audio" aria-label="Áudios"><i class="fa-solid fa-music"></i></button>
+          </div>
+          <div id="media-library" class="media-grid" aria-live="polite"></div>
+          <div id="media-empty" class="empty-state">
+            <span class="empty-icon"><i class="fa-regular fa-images"></i></span>
+            <h3>Sua história começa aqui</h3>
+            <p>Importe fotos, vídeos ou músicas e arraste para a timeline.</p>
+          </div>
+          <p class="privacy-note"><i class="fa-solid fa-shield-halved"></i> Seus arquivos permanecem neste dispositivo.</p>
+        </section>
+
+        <section class="tool-panel" data-tool-panel="text">
+          <div class="panel-heading"><div><span class="eyebrow">TIPOGRAFIA</span><h2>Textos e títulos</h2></div></div>
+          <p class="panel-description">Clique para adicionar à posição atual do playhead.</p>
+          <div class="text-presets">
+            <button class="text-preset title-preset" data-text-preset="title"><span>Título principal</span><small>Abertura marcante</small></button>
+            <button class="text-preset subtitle-preset" data-text-preset="subtitle"><span>Adicione um subtítulo</span><small>Informação complementar</small></button>
+            <button class="text-preset lower-preset" data-text-preset="lower"><span>NOME SOBRENOME</span><small>Tarja de apresentação</small></button>
+            <button class="text-preset caption-preset" data-text-preset="caption"><span>Digite sua legenda aqui</span><small>Legenda com fundo</small></button>
+            <button class="text-preset credits-preset" data-text-preset="credits"><span>CRÉDITOS<br>Direção<br>Produção<br>Elenco</span><small>Rolagem final</small></button>
+            <button class="text-preset bubble-preset" data-text-preset="bubble"><span>Olá! <i class="fa-regular fa-comment"></i></span><small>Balão de diálogo</small></button>
+            <button class="text-preset animated-preset" data-text-preset="animated"><span>TEXTO ANIMADO</span><small>Entrada dinâmica</small></button>
+            <button class="text-preset custom-preset" data-text-preset="custom"><i class="fa-solid fa-plus"></i><span>Texto personalizado</span></button>
+          </div>
+          <button id="captions-btn" class="secondary-button full-width"><i class="fa-solid fa-closed-captioning"></i> Gerar ou importar legendas</button>
+        </section>
+
+        <section class="tool-panel" data-tool-panel="transitions">
+          <div class="panel-heading"><div><span class="eyebrow">ENTRE CENAS</span><h2>Transições</h2></div></div>
+          <p class="panel-description">Selecione um clipe visual e escolha sua transição de entrada.</p>
+          <div id="transition-grid" class="effect-grid"></div>
+          <div class="inline-setting"><label for="transition-duration">Duração</label><output id="transition-duration-value">0,8 s</output></div>
+          <input id="transition-duration" type="range" min="0.2" max="3" step="0.1" value="0.8">
+          <div class="inline-setting"><label for="transition-intensity">Intensidade</label><output id="transition-intensity-value">100%</output></div>
+          <input id="transition-intensity" type="range" min="0.1" max="1" step="0.05" value="1">
+          <label class="field-label" for="transition-direction">Direção</label>
+          <select id="transition-direction"><option value="normal">Normal</option><option value="reverse">Invertida</option></select>
+        </section>
+
+        <section class="tool-panel" data-tool-panel="effects">
+          <div class="panel-heading"><div><span class="eyebrow">COR E TEXTURA</span><h2>Efeitos visuais</h2></div></div>
+          <p class="panel-description">Aplique ao clipe selecionado. Ajuste a intensidade em Propriedades.</p>
+          <div id="effect-grid" class="effect-grid"></div>
+          <div class="effect-preview-note"><i class="fa-solid fa-circle-info"></i> A prévia mostra o resultado em tempo real.</div>
+        </section>
+
+        <section class="tool-panel" data-tool-panel="audio">
+          <div class="panel-heading"><div><span class="eyebrow">SOM E VOZ</span><h2>Áudio do projeto</h2></div></div>
+          <button id="record-voice-btn" class="record-card"><span class="record-icon"><i class="fa-solid fa-microphone"></i></span><span><strong>Gravar narração</strong><small>Use o microfone do dispositivo</small></span><i class="fa-solid fa-chevron-right"></i></button>
+          <button id="sound-library-btn" class="secondary-button full-width"><i class="fa-solid fa-music"></i> Músicas e efeitos originais</button>
+          <button id="import-audio-btn" class="secondary-button full-width"><i class="fa-solid fa-plus"></i> Importar áudio</button>
+          <div class="audio-help">
+            <h3>Faixas independentes</h3>
+            <p><i class="fa-solid fa-music"></i> Música para a trilha principal</p>
+            <p><i class="fa-solid fa-microphone"></i> Narração para a sua voz</p>
+            <p><i class="fa-solid fa-bolt"></i> Efeitos para sons pontuais</p>
+          </div>
+          <button id="detach-audio-btn" class="secondary-button full-width"><i class="fa-solid fa-link-slash"></i> Separar áudio do clipe</button>
+        </section>
+
+        <section class="tool-panel" data-tool-panel="templates">
+          <div class="panel-heading"><div><span class="eyebrow">COMECE RÁPIDO</span><h2>Modelos criativos</h2></div></div>
+          <p class="panel-description">Estruturas editáveis com cenas, títulos e movimento.</p>
+          <div id="template-list" class="template-list"></div>
+          <button id="slideshow-btn" class="secondary-button full-width"><i class="fa-solid fa-images"></i> Criar slideshow com minhas fotos</button>
+          <button id="demo-btn" class="secondary-button full-width"><i class="fa-solid fa-circle-play"></i> Abrir projeto de demonstração</button>
+        </section>
+
+        <section class="tool-panel" data-tool-panel="elements">
+          <div class="panel-heading"><div><span class="eyebrow">COMPOSIÇÃO</span><h2>Elementos gráficos</h2></div></div>
+          <h3 class="section-label">Formas e molduras</h3>
+          <div class="element-grid">
+            <button data-element="rectangle"><span class="shape-preview rectangle"></span>Retângulo</button>
+            <button data-element="circle"><span class="shape-preview circle"></span>Círculo</button>
+            <button data-element="star"><span class="shape-preview"><i class="fa-solid fa-star"></i></span>Estrela</button>
+            <button data-element="frame"><span class="shape-preview frame"></span>Moldura</button>
+            <button data-element="line"><span class="shape-preview line"></span>Linha</button>
+            <button data-element="gradient"><span class="shape-preview gradient"></span>Fundo</button>
+          </div>
+          <h3 class="section-label">Adesivos e emojis</h3>
+          <div id="sticker-grid" class="sticker-grid"></div>
+          <label class="field-label" for="background-color">Cor de fundo do projeto</label>
+          <div class="color-field"><input id="background-color" type="color" value="#10131c"><input id="background-color-text" type="text" value="#10131c" maxlength="7" aria-label="Código da cor de fundo"></div>
+        </section>
       </aside>
 
-      <main class="stage">
-        <div class="preview-area">
-          <div class="stage-badge"><i class="fa-solid fa-tv"></i> Pré-visualização</div>
-          <div class="canvas-wrap" id="canvasWrap">
-            <canvas id="preview" width="1280" height="720" aria-label="Pré-visualização do vídeo"></canvas>
+      <section class="editor-center" aria-label="Pré-visualização e timeline">
+        <section class="preview-area" aria-label="Pré-visualização do vídeo">
+          <div class="viewer-toolbar">
+            <div class="viewer-breadcrumb"><span class="status-dot"></span><span>PRÉ-VISUALIZAÇÃO</span></div>
+            <div class="viewer-settings">
+              <select id="aspect-select" aria-label="Proporção do vídeo">
+                <option value="16:9">16:9 · Horizontal</option>
+                <option value="9:16">9:16 · Vertical</option>
+                <option value="1:1">1:1 · Quadrado</option>
+                <option value="4:5">4:5 · Instagram</option>
+                <option value="4:3">4:3 · Tradicional</option>
+                <option value="custom">Personalizado</option>
+              </select>
+              <select id="resolution-select" aria-label="Resolução do projeto">
+                <option value="480">480p</option>
+                <option value="720" selected>720p HD</option>
+                <option value="1080">1080p Full HD</option>
+                <option value="1440">2K</option>
+                <option value="2160">4K</option>
+              </select>
+              <button id="preview-fullscreen-btn" class="square-button" data-tooltip="Tela cheia da prévia"><i class="fa-solid fa-expand"></i></button>
+            </div>
           </div>
-        </div>
-        <div class="transport" id="transport">
-          <button id="btnStart" class="icon-btn" title="Voltar ao início (Home)" aria-label="Voltar ao início"><i class="fa-solid fa-backward-step"></i></button>
-          <button id="btnPrev" class="icon-btn" title="Retroceder (←)" aria-label="Retroceder"><i class="fa-solid fa-backward"></i></button>
-          <button id="btnPlay" class="icon-btn play" title="Reproduzir / Pausar (Espaço)" aria-label="Reproduzir"><i class="fa-solid fa-play"></i></button>
-          <button id="btnNext" class="icon-btn" title="Avançar (→)" aria-label="Avançar"><i class="fa-solid fa-forward"></i></button>
-          <div class="time-display" title="Tempo atual / duração total"><span id="timeCur">00:00.0</span> <em>/</em> <span id="timeDur">00:00.0</span></div>
-          <div class="progress" id="progressBar" title="Clique para navegar no tempo"><div class="progress-fill" id="progressFill"></div></div>
-          <div class="vol-wrap" title="Volume da pré-visualização">
-            <i class="fa-solid fa-volume-high"></i>
-            <input type="range" id="masterVol" min="0" max="1" step="0.05" value="1" aria-label="Volume">
+          <div id="stage-container" class="stage-container">
+            <div id="stage" class="stage">
+              <canvas id="preview-canvas" width="1280" height="720" aria-label="Composição do vídeo"></canvas>
+              <div id="canvas-empty" class="canvas-empty"><i class="fa-solid fa-photo-film"></i><span>Adicione mídia à timeline</span></div>
+            </div>
           </div>
-          <button id="btnFull" class="icon-btn" title="Tela cheia" aria-label="Tela cheia"><i class="fa-solid fa-expand"></i></button>
-        </div>
-      </main>
+          <div class="playback-bar">
+            <div class="playback-time"><span id="current-time">00:00.0</span><span class="time-separator">/</span><span id="total-time">00:00.0</span></div>
+            <div class="playback-controls">
+              <button id="skip-start-btn" class="player-button" data-tooltip="Voltar ao início"><i class="fa-solid fa-backward-step"></i></button>
+              <button id="rewind-btn" class="player-button" data-tooltip="Retroceder 5 segundos"><i class="fa-solid fa-rotate-left"></i></button>
+              <button id="play-btn" class="play-button" data-tooltip="Reproduzir / pausar (Espaço)"><i class="fa-solid fa-play"></i></button>
+              <button id="forward-btn" class="player-button" data-tooltip="Avançar 5 segundos"><i class="fa-solid fa-rotate-right"></i></button>
+              <button id="skip-end-btn" class="player-button" data-tooltip="Ir ao final"><i class="fa-solid fa-forward-step"></i></button>
+            </div>
+            <div class="volume-control">
+              <button id="mute-btn" class="player-button" data-tooltip="Ativar / desativar som"><i class="fa-solid fa-volume-high"></i></button>
+              <input id="master-volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume principal">
+            </div>
+          </div>
+        </section>
 
-      <aside class="panel inspector" id="inspector" aria-label="Propriedades">
-        <div class="panel-head">
-          <h2>Propriedades</h2>
-          <button class="icon-btn panel-close" id="inspectorClose" title="Fechar propriedades" aria-label="Fechar propriedades"><i class="fa-solid fa-xmark"></i></button>
-        </div>
-        <div class="panel-body" id="inspectorBody"></div>
+        <section class="timeline-area" aria-label="Linha do tempo">
+          <div class="timeline-toolbar">
+            <div class="timeline-tools">
+              <button id="split-btn" class="tool-button" data-tooltip="Dividir no playhead (S)"><i class="fa-solid fa-scissors"></i><span>Dividir</span></button>
+              <button id="duplicate-btn" class="tool-button" data-tooltip="Duplicar (Ctrl+D)"><i class="fa-regular fa-copy"></i></button>
+              <button id="delete-btn" class="tool-button danger-hover" data-tooltip="Excluir (Delete)"><i class="fa-regular fa-trash-can"></i></button>
+              <span class="toolbar-divider"></span>
+              <button id="trim-start-btn" class="tool-button" data-tooltip="Cortar início até o playhead"><i class="fa-solid fa-arrow-left-to-line"></i></button>
+              <button id="trim-end-btn" class="tool-button" data-tooltip="Cortar final a partir do playhead"><i class="fa-solid fa-arrow-right-to-line"></i></button>
+              <button id="remove-range-btn" class="tool-button" data-tooltip="Remover trecho entre marcadores"><i class="fa-solid fa-scissors"></i><span>Remover trecho</span></button>
+              <button id="markers-btn" class="tool-button" data-tooltip="Definir entrada e saída do trecho"><i class="fa-solid fa-brackets-curly"></i><span id="range-label">Marcar trecho</span></button>
+            </div>
+            <div class="timeline-view-controls">
+              <button id="snap-btn" class="tool-button active" data-tooltip="Ativar / desativar ajuste magnético"><i class="fa-solid fa-magnet"></i></button>
+              <button id="zoom-out-btn" class="tool-button" aria-label="Reduzir zoom"><i class="fa-solid fa-minus"></i></button>
+              <input id="timeline-zoom" type="range" min="10" max="200" step="1" value="60" aria-label="Zoom da timeline">
+              <button id="zoom-in-btn" class="tool-button" aria-label="Aumentar zoom"><i class="fa-solid fa-plus"></i></button>
+              <button id="fit-timeline-btn" class="tool-button" data-tooltip="Ajustar projeto à tela"><i class="fa-solid fa-arrows-left-right-to-line"></i></button>
+            </div>
+          </div>
+          <div class="timeline-meta">
+            <span><i class="fa-solid fa-layer-group"></i> <strong id="clip-count">0</strong> elementos</span>
+            <span id="selection-label">Nenhum elemento selecionado</span>
+            <span class="duration-badge"><i class="fa-regular fa-clock"></i> Duração: <strong id="project-duration">00:00</strong></span>
+          </div>
+          <div id="timeline-scroll" class="timeline-scroll">
+            <div id="timeline-content" class="timeline-content">
+              <div id="timeline-ruler" class="timeline-ruler"><canvas id="ruler-canvas"></canvas><div id="playhead" class="playhead"><span></span></div></div>
+              <div id="timeline-tracks" class="timeline-tracks"></div>
+            </div>
+          </div>
+          <div id="range-indicator" class="range-indicator hidden"></div>
+        </section>
+      </section>
+
+      <aside id="inspector" class="inspector" aria-label="Propriedades do elemento">
+        <div class="panel-heading inspector-heading"><div><span class="eyebrow">EDIÇÃO</span><h2>Propriedades</h2></div><button id="close-inspector-btn" class="square-button mobile-only" aria-label="Fechar propriedades"><i class="fa-solid fa-xmark"></i></button></div>
+        <div id="inspector-empty" class="empty-state inspector-empty"><span class="empty-icon"><i class="fa-solid fa-sliders"></i></span><h3>Nenhum clipe selecionado</h3><p>Selecione um elemento na timeline para editar suas propriedades.</p></div>
+        <div id="inspector-content" class="inspector-content hidden"></div>
       </aside>
-    </div>
-
-    <section class="timeline-panel" id="timelinePanel" aria-label="Linha do tempo">
-      <div class="tl-toolbar">
-        <button class="btn small" id="tlSplit" title="Dividir clipes selecionados na posição do playhead (tecla S)"><i class="fa-solid fa-scissors"></i><span>Dividir</span></button>
-        <button class="btn small" id="tlDup" title="Duplicar clipes selecionados (Ctrl+D)"><i class="fa-solid fa-clone"></i><span>Duplicar</span></button>
-        <button class="btn small danger" id="tlDel" title="Excluir clipes selecionados (Delete)"><i class="fa-solid fa-trash"></i><span>Excluir</span></button>
-        <button class="btn small" id="tlCopy" title="Copiar seleção (Ctrl+C)"><i class="fa-regular fa-copy"></i><span>Copiar</span></button>
-        <span class="tl-info">Duração: <b id="tlDuration">00:00.0</b></span>
-        <span class="spacer"></span>
-        <button class="icon-btn" id="tlZoomOut" title="Reduzir zoom da linha do tempo" aria-label="Reduzir zoom"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
-        <input type="range" id="tlZoom" min="12" max="320" step="2" value="70" title="Zoom da linha do tempo" aria-label="Zoom da linha do tempo">
-        <button class="icon-btn" id="tlZoomIn" title="Aumentar zoom da linha do tempo" aria-label="Aumentar zoom"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
-        <button class="icon-btn" id="tlFit" title="Ajustar linha do tempo à janela" aria-label="Ajustar zoom"><i class="fa-solid fa-arrows-left-right"></i></button>
-      </div>
-      <div class="tl-scroll" id="tlScroll">
-        <div class="tl-inner" id="tlInner">
-          <div class="tl-row tl-ruler-row">
-            <div class="tl-head tl-corner"><i class="fa-solid fa-timeline"></i> Linha do tempo</div>
-            <div class="tl-ruler" id="tlRuler" title="Clique ou arraste para navegar no tempo"></div>
-          </div>
-          <div id="tlTracks"></div>
-          <div class="tl-playhead" id="tlPlayhead"><div class="tl-playhead-handle"></div></div>
-        </div>
-      </div>
-    </section>
-
-    <nav class="mobile-dock" id="mobileDock" aria-label="Navegação rápida">
-      <button data-dock="media"><i class="fa-solid fa-photo-film"></i><span>Mídia</span></button>
-      <button data-dock="inspector"><i class="fa-solid fa-sliders"></i><span>Efeitos</span></button>
-      <button data-dock="play" id="dockPlay"><i class="fa-solid fa-play"></i><span>Reproduzir</span></button>
-      <button data-dock="export"><i class="fa-solid fa-file-export"></i><span>Exportar</span></button>
-    </nav>
+    </main>
   </div>
 
-  <div id="modalRoot"></div>
-  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
-  <div id="mediaHost" class="media-host" aria-hidden="true"></div>
-  <input type="file" id="fileInput" multiple hidden
-         accept="video/*,image/*,audio/*,.mp4,.webm,.mov,.m4v,.ogv,.mkv,.jpg,.jpeg,.png,.gif,.webp,.bmp,.mp3,.wav,.aac,.ogg,.m4a,.flac">
+  <input id="media-input" type="file" multiple accept="video/*,image/*,audio/*,.mov,.mkv" hidden>
+  <input id="audio-input" type="file" multiple accept="audio/*" hidden>
+  <input id="project-input" type="file" accept=".json,.vms.json,application/json" hidden>
+  <input id="captions-input" type="file" accept=".srt,.vtt,text/vtt" hidden>
 
-  <noscript><p class="noscript">Ative o JavaScript para usar o Video Maker Studio.</p></noscript>
+  <dialog id="project-dialog" class="modal project-modal">
+    <div class="modal-header"><div><span class="eyebrow">ESPAÇO DE TRABALHO</span><h2>Meus projetos</h2></div><button class="square-button dialog-close" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="project-modal-actions"><button id="modal-new-project" class="primary-button"><i class="fa-solid fa-plus"></i> Novo projeto</button><button id="import-project-btn" class="secondary-button"><i class="fa-solid fa-file-import"></i> Importar backup JSON</button></div>
+    <div id="project-list" class="project-list"></div>
+  </dialog>
+
+  <dialog id="new-project-dialog" class="modal small-modal">
+    <form id="new-project-form">
+      <div class="modal-header"><div><span class="eyebrow">NOVO COMEÇO</span><h2>Criar projeto</h2></div><button type="button" class="square-button dialog-close" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></div>
+      <label class="field-label" for="new-project-name">Nome do projeto</label>
+      <input id="new-project-name" type="text" value="Meu novo vídeo" maxlength="80" required>
+      <div class="form-grid two-columns">
+        <div><label class="field-label" for="new-project-aspect">Formato</label><select id="new-project-aspect"><option value="16:9">16:9 · YouTube</option><option value="9:16">9:16 · Reels e TikTok</option><option value="1:1">1:1 · Instagram</option><option value="4:5">4:5 · Feed</option><option value="4:3">4:3 · Tradicional</option><option value="custom">Personalizado</option></select></div>
+        <div><label class="field-label" for="new-project-resolution">Resolução</label><select id="new-project-resolution"><option value="480">480p</option><option value="720" selected>720p HD</option><option value="1080">1080p Full HD</option><option value="1440">2K</option><option value="2160">4K</option></select></div>
+      </div>
+      <div id="custom-resolution-fields" class="form-grid two-columns hidden"><div><label class="field-label" for="custom-width">Largura (px)</label><input id="custom-width" type="number" min="16" max="7680" step="2" value="1280"></div><div><label class="field-label" for="custom-height">Altura (px)</label><input id="custom-height" type="number" min="16" max="4320" step="2" value="720"></div></div>
+      <label class="field-label" for="new-project-fps">Taxa de quadros</label><select id="new-project-fps"><option value="24">24 FPS · Cinematográfico</option><option value="30" selected>30 FPS · Padrão</option><option value="60">60 FPS · Movimento suave</option></select>
+      <div class="modal-actions"><button type="button" class="secondary-button dialog-close">Cancelar</button><button type="submit" class="primary-button"><i class="fa-solid fa-plus"></i> Criar projeto</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="export-dialog" class="modal export-modal">
+    <div class="modal-header"><div><span class="eyebrow">RENDERIZAÇÃO LOCAL</span><h2>Exportar vídeo</h2></div><button class="square-button dialog-close export-close" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></div>
+    <div id="export-settings">
+      <div class="export-summary"><span class="export-summary-icon"><i class="fa-solid fa-film"></i></span><div><strong id="export-project-name">Projeto</strong><span id="export-project-info">1280 × 720 · 30 FPS</span></div><span id="export-duration" class="duration-badge">00:00</span></div>
+      <div class="form-grid two-columns">
+        <div><label class="field-label" for="export-format">Formato</label><select id="export-format"><option value="mp4">MP4 · H.264 + AAC</option><option value="webm">WebM · VP9/VP8</option></select></div>
+        <div><label class="field-label" for="export-quality">Qualidade</label><select id="export-quality"><option value="low">Baixa · arquivo menor</option><option value="medium" selected>Média · equilibrada</option><option value="high">Alta · máxima qualidade</option></select></div>
+        <div><label class="field-label" for="export-resolution">Resolução</label><select id="export-resolution"><option value="480">480p</option><option value="720">720p HD</option><option value="1080">1080p Full HD</option><option value="1440">2K</option><option value="2160">4K</option></select></div>
+        <div><label class="field-label" for="export-fps">Taxa de quadros</label><select id="export-fps"><option value="24">24 FPS</option><option value="30">30 FPS</option><option value="60">60 FPS</option></select></div>
+      </div>
+      <label class="toggle-row"><span><strong>Incluir áudio</strong><small>Músicas, narração, efeitos e áudio dos vídeos</small></span><input id="export-audio" type="checkbox" checked><span class="toggle-switch"></span></label>
+      <div id="export-format-note" class="info-banner"><i class="fa-solid fa-circle-info"></i><span>A exportação acontece em tempo real no navegador. MP4 será usado nativamente quando disponível ou convertido com FFmpeg.wasm.</span></div>
+      <div class="modal-actions"><button class="secondary-button dialog-close export-close">Cancelar</button><button id="start-export-btn" class="primary-button"><i class="fa-solid fa-circle-play"></i> Iniciar exportação</button></div>
+    </div>
+    <div id="export-progress-view" class="hidden">
+      <div class="rendering-visual"><span class="rendering-ring"><i class="fa-solid fa-film"></i></span><h3 id="export-progress-title">Renderizando seu vídeo</h3><p id="export-progress-detail">Mantenha esta aba aberta e visível durante o processo.</p></div>
+      <div class="progress-label"><strong id="export-percent">0%</strong><span id="export-eta">Calculando tempo estimado…</span></div>
+      <div class="progress-track"><div id="export-progress-bar" class="progress-bar"></div></div>
+      <button id="cancel-export-btn" class="secondary-button full-width"><i class="fa-solid fa-xmark"></i> Cancelar exportação</button>
+    </div>
+    <div id="export-complete-view" class="hidden">
+      <div class="export-success"><span><i class="fa-solid fa-check"></i></span><h3>Seu vídeo está pronto!</h3><p id="export-result-info">Arquivo renderizado com sucesso.</p><video id="export-result-preview" controls playsinline></video></div>
+      <div class="modal-actions centered"><button id="export-again-btn" class="secondary-button"><i class="fa-solid fa-rotate-left"></i> Nova exportação</button><a id="download-video-btn" class="primary-button" download><i class="fa-solid fa-download"></i> Baixar vídeo</a></div>
+    </div>
+  </dialog>
+
+  <dialog id="voice-dialog" class="modal small-modal">
+    <div class="modal-header"><div><span class="eyebrow">MICROFONE</span><h2>Gravar narração</h2></div><button class="square-button dialog-close voice-close" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="voice-recorder"><span id="voice-record-dot" class="voice-record-dot"><i class="fa-solid fa-microphone"></i></span><strong id="voice-timer">00:00</strong><p id="voice-status">O navegador solicitará acesso ao microfone.</p><canvas id="voice-visualizer" width="420" height="80"></canvas></div>
+    <div class="modal-actions centered"><button id="voice-start-btn" class="primary-button"><i class="fa-solid fa-circle"></i> Iniciar gravação</button><button id="voice-stop-btn" class="danger-button hidden"><i class="fa-solid fa-stop"></i> Parar e adicionar</button></div>
+  </dialog>
+
+  <dialog id="sound-dialog" class="modal">
+    <div class="modal-header"><div><span class="eyebrow">GERADOS NO NAVEGADOR</span><h2>Biblioteca de sons originais</h2></div><button class="square-button dialog-close" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></div>
+    <p class="panel-description">Músicas e efeitos sintetizados localmente, livres para usar em seus projetos.</p>
+    <div id="sound-list" class="sound-list"></div>
+  </dialog>
+
+  <dialog id="captions-dialog" class="modal">
+    <div class="modal-header"><div><span class="eyebrow">ACESSIBILIDADE</span><h2>Legendas</h2></div><button class="square-button dialog-close captions-close" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="caption-options">
+      <section><h3><i class="fa-solid fa-microphone-lines"></i> Reconhecimento de fala</h3><p>Use o microfone para transcrever falas em português. A disponibilidade depende do navegador e pode exigir conexão.</p><button id="speech-start-btn" class="primary-button"><i class="fa-solid fa-microphone"></i> Iniciar transcrição</button><button id="speech-stop-btn" class="danger-button hidden">Parar transcrição</button><div id="speech-transcript" class="transcript" aria-live="polite">O texto reconhecido aparecerá aqui.</div></section>
+      <section><h3><i class="fa-solid fa-file-arrow-up"></i> Importar arquivo</h3><p>Carregue legendas existentes em formato SRT ou WebVTT. Cada entrada será um clipe de texto editável.</p><button id="import-captions-btn" class="secondary-button"><i class="fa-solid fa-plus"></i> Selecionar SRT ou VTT</button></section>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="modal small-modal confirm-modal">
+    <div class="modal-header"><h2 id="confirm-title">Confirmar ação</h2></div><p id="confirm-message"></p><div class="modal-actions"><button id="confirm-cancel" class="secondary-button">Cancelar</button><button id="confirm-ok" class="danger-button">Confirmar</button></div>
+  </dialog>
+
+  <div id="welcome-overlay" class="welcome-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <div class="welcome-card"><span class="welcome-logo"><i class="fa-solid fa-play"></i></span><span class="eyebrow">BEM-VINDO AO</span><h1 id="welcome-title">Video Maker <strong>Studio</strong></h1><p>Transforme fotos, vídeos e ideias em histórias incríveis — direto no navegador.</p><div class="welcome-actions"><button id="welcome-demo" class="primary-button"><i class="fa-solid fa-circle-play"></i> Explorar demonstração</button><button id="welcome-new" class="secondary-button"><i class="fa-solid fa-plus"></i> Criar meu projeto</button></div><button id="welcome-tutorial" class="text-button">Fazer um tour rápido <i class="fa-solid fa-arrow-right"></i></button><small><i class="fa-solid fa-shield-halved"></i> Processamento local. Seus arquivos não são enviados para servidores.</small></div>
+  </div>
+
+  <div id="tutorial-overlay" class="tutorial-overlay hidden"><div id="tutorial-spotlight" class="tutorial-spotlight"></div><div id="tutorial-card" class="tutorial-card"><span id="tutorial-step" class="eyebrow">PASSO 1 DE 6</span><h3 id="tutorial-title"></h3><p id="tutorial-text"></p><div><button id="tutorial-skip" class="text-button">Pular tour</button><span><button id="tutorial-prev" class="secondary-button">Voltar</button><button id="tutorial-next" class="primary-button">Próximo</button></span></div></div></div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+  <div id="loading-overlay" class="loading-overlay hidden"><span class="spinner"></span><strong id="loading-message">Processando…</strong></div>
+
   <script type="module" src="js/app.js"></script>
 </body>
 </html>
